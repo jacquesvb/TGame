@@ -4,7 +4,9 @@
 #include <assetManager.h>
 #include <gameMap.h>
 #include <helpers.h>
-#include <cmath>
+#include <raymath.h>
+#include <worldGenerator.h>
+#include <imgui.h>
 
 struct GameData
 {
@@ -19,13 +21,7 @@ bool initGame()
 
   assetManager.loadAll();
 
-  gameData.gameMap.create(30, 10);
-
-  gameData.gameMap.getBlockUnsafe(0, 0).type = Block::dirt;
-  gameData.gameMap.getBlockUnsafe(1, 1).type = Block::grassBlock;
-  gameData.gameMap.getBlockUnsafe(2, 2).type = Block::goldBlock;
-  gameData.gameMap.getBlockUnsafe(3, 3).type = Block::glass;
-  gameData.gameMap.getBlockUnsafe(4, 4).type = Block::platform;
+  generateWorld(gameData.gameMap);
 
   gameData.camera.target = {0.f, 0.f}; // center the 5-block diagonal in view
   gameData.camera.rotation = 0.0f;
@@ -45,6 +41,7 @@ bool updateGame()
 
 #pragma region camera movement
 
+    static float CAMERA_SPEED = 10;
     if (IsKeyDown(KEY_LEFT)) gameData.camera.target.x -= 7.f * deltaTime;
     if (IsKeyDown(KEY_RIGHT)) gameData.camera.target.x += 7.f * deltaTime;
     if (IsKeyDown(KEY_UP)) gameData.camera.target.y -= 7.f * deltaTime;
@@ -78,9 +75,23 @@ bool updateGame()
 
     BeginMode2D(gameData.camera);
 
-    for (int y = 0; y < gameData.gameMap.h; y++)
+    Vector2 topLeftView = GetScreenToWorld2D({0, 0}, gameData.camera);
+    Vector2 bottomRightView = GetScreenToWorld2D({(float)GetScreenWidth(), (float)GetScreenHeight()}, gameData.camera);
+
+    int startXView = (int)floorf(topLeftView.x - 1);
+    int endXView = (int)ceilf(bottomRightView.x + 1);
+    int startYView = (int)floorf(topLeftView.y - 1);
+    int endYView = (int)ceilf(bottomRightView.y + 1);
+
+    startXView = Clamp(startXView, 0, gameData.gameMap.w - 1);
+    endXView = Clamp(endXView, 0, gameData.gameMap.w - 1);
+
+    startYView = Clamp(startYView, 0, gameData.gameMap.w - 1);
+    endYView = Clamp(endYView, 0, gameData.gameMap.h - 1);
+
+    for (int y = startYView; y < endYView; y++)
     {
-        for (int x = 0; x < gameData.gameMap.w; x++)
+        for (int x = startXView; x < endXView; x++)
         {
             auto &b = gameData.gameMap.getBlockUnsafe(x, y);
 
@@ -108,8 +119,18 @@ bool updateGame()
     }
 
     EndMode2D();
+
+    ImGui::Begin("Game control");
+
+    ImGui::SliderFloat("Camera zoom:", &gameData.camera.zoom, 10, 150);
+    ImGui::SliderFloat("Camera speed:", &CAMERA_SPEED, 5, 30);
+
+    ImGui::End();
+
 #pragma endregion
 
+    DrawFPS(10, 10);
+    
 	return true;
 }
 
